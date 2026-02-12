@@ -23,8 +23,8 @@ export const MobileModal = React.memo(({
     // Lock scroll on body when modal is open
     useEffect(() => {
         if (isOpen) {
-            document.body.style.overflow = 'hidden';
-            return () => { document.body.style.overflow = 'unset'; };
+            document.body.classList.add('modal-open');
+            return () => { document.body.classList.remove('modal-open'); };
         }
     }, [isOpen]);
 
@@ -69,6 +69,16 @@ export const MobileModal = React.memo(({
                 .mobile-modal-content {
                     animation: modalSlideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
                 }
+                /* Scroll isolation */
+                body.modal-open {
+                    overflow: hidden !important;
+                    height: 100vh;
+                    position: fixed;
+                    width: 100%;
+                }
+                html {
+                    -webkit-tap-highlight-color: transparent;
+                }
                 /* Safe area padding for iOS */
                 .safe-bottom {
                     padding-bottom: env(safe-area-inset-bottom);
@@ -92,21 +102,25 @@ export const MobileModal = React.memo(({
                 }}
                 onClick={e => e.stopPropagation()}
             >
-                {/* Sticky Header */}
+                {/* Fixed Height Centered Header */}
                 <header style={{
-                    padding: '16px 20px',
+                    height: '56px',
+                    minHeight: '56px',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
+                    justifyContent: 'center',
+                    position: 'relative',
                     borderBottom: '1px solid rgba(255,255,255,0.05)',
                     background: 'rgba(0,0,0,0.8)',
                     backdropFilter: 'blur(10px)',
                     zIndex: 10,
-                    paddingTop: 'calc(env(safe-area-inset-top) + 16px)'
+                    marginTop: 'env(safe-area-inset-top)'
                 }}>
                     <button
                         onClick={onClose}
                         style={{
+                            position: 'absolute',
+                            left: '16px',
                             background: 'rgba(255,255,255,0.1)',
                             border: 'none',
                             color: '#fff',
@@ -116,27 +130,26 @@ export const MobileModal = React.memo(({
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            fontSize: '18px',
+                            fontSize: '16px',
                             cursor: 'pointer'
                         }}
                     >✕</button>
 
                     <h2 style={{
-                        fontSize: '1.1rem',
-                        fontWeight: '700',
+                        fontSize: '1.05rem',
+                        fontWeight: '600',
                         color: '#fff',
                         margin: 0,
-                        textAlign: 'center',
-                        flex: 1
+                        textAlign: 'center'
                     }}>
                         {title}
                     </h2>
 
-                    {headerAction ? (
-                        <div style={{ minWidth: '32px', display: 'flex', justifyContent: 'flex-end' }}>
+                    {headerAction && (
+                        <div style={{ position: 'absolute', right: '16px' }}>
                             {headerAction}
                         </div>
-                    ) : <div style={{ width: '32px' }} />}
+                    )}
                 </header>
 
                 {/* Scrollable Body */}

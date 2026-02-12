@@ -183,11 +183,45 @@ export const AddTransactionModal = React.memo(({ isOpen, onClose, editTransactio
                 .currency-pill { padding: 6px 14px; border-radius: 16px; font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: all 0.2s; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #888; }
                 .currency-pill.active { background: rgba(255,255,255,0.2); color: #fff; border-color: rgba(255,255,255,0.3); }
                 .input-group { background: #1c1c1e; border-radius: 18px; padding: 14px; display: flex; align-items: center; border: 1px solid rgba(255,255,255,0.05); }
-                .cat-scroll { display: flex; gap: 16px; overflow-x: auto; padding: 4px 0 16px 0; margin-top: 8px; }
-                .cat-item { flex: 0 0 auto; display: flex; flexDirection: column; align-items: center; gap: 8px; cursor: pointer; width: 60px; }
-                .cat-icon { width: 56px; height: 56px; border-radius: 20px; background: rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: center; font-size: 24px; transition: all 0.2s; }
+                .cat-scroll { 
+                    display: flex; 
+                    gap: 12px; 
+                    overflow-x: auto; 
+                    padding: 4px 16px 16px 16px; 
+                    margin: 0 -20px;
+                    scroll-snap-type: x mandatory;
+                    -webkit-overflow-scrolling: touch;
+                }
+                .cat-item { 
+                    flex-shrink: 0; 
+                    min-width: 84px;
+                    display: flex; 
+                    flex-direction: column; 
+                    align-items: center; 
+                    gap: 8px; 
+                    cursor: pointer; 
+                    scroll-snap-align: start;
+                }
+                .cat-icon { 
+                    width: 56px; 
+                    height: 56px; 
+                    border-radius: 20px; 
+                    background: rgba(255,255,255,0.05); 
+                    display: flex; 
+                    align-items: center; 
+                    justify-content: center; 
+                    font-size: 24px; 
+                    transition: all 0.2s; 
+                }
                 .cat-item.active .cat-icon { background: ${type === 'income' || type === 'receivable' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)'}; border: 1px solid ${type === 'income' || type === 'receivable' ? '#10b98150' : '#ef444450'}; transform: scale(1.1); }
-                .cat-label { fontSize: 0.75rem; color: #888; fontWeight: 500; textAlign: center; whiteSpace: nowrap; transition: color 0.2s; }
+                .cat-label { 
+                    font-size: 0.75rem; 
+                    color: #888; 
+                    font-weight: 500; 
+                    text-align: center; 
+                    white-space: nowrap; 
+                    transition: color 0.2s; 
+                }
                 .cat-item.active .cat-label { color: #fff; }
                 .no-scrollbar::-webkit-scrollbar { display: none; }
                 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -259,10 +293,9 @@ export const AddTransactionModal = React.memo(({ isOpen, onClose, editTransactio
                     </div>
                 </div>
 
-                {/* Categories */}
                 {!isDebtMode && (
                     <div>
-                        <p style={{ fontSize: '0.75rem', fontWeight: '800', color: '#666', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>KATEGORİ</p>
+                        <p style={{ fontSize: '0.75rem', fontWeight: '800', color: '#666', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.5px', paddingLeft: '20px' }}>KATEGORİ</p>
                         <div className="cat-scroll no-scrollbar">
                             {currentCategories.map(cat => (
                                 <div

@@ -8,8 +8,9 @@ import { useNuvanceContext } from '../../../core/context/ContextEngine';
 
 const groupService = new SupabaseGroupService();
 
-export default function JoinGroupPage() {
-    const params = useParams();
+export const dynamic = "force-dynamic";
+
+export default function JoinGroupPage({ params }: { params: { token: string } }) {
     const router = useRouter();
     const { user, loading: authLoading, refresh: refreshUser } = useAuth();
     const { setContext } = useNuvanceContext();
