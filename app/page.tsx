@@ -1,66 +1,94 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+"use client";
+
+import React, { useState, useEffect } from 'react';
+import { useNuvanceContext } from '@/core/context/ContextEngine';
+import { useAuth } from '@/core/context/AuthProvider';
+import { useRouter } from 'next/navigation';
+import { OnboardingFlow } from '@/ui/onboarding/OnboardingFlow';
+import { Dashboard } from '@/ui/dashboard/Dashboard';
+import { AuthScreen } from '@/ui/auth/AuthScreen';
+import { SplashScreen } from '@/ui/onboarding/SplashScreen';
+import { UserContext } from '@/core/types';
 
 export default function Home() {
-  return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
+  const { user, loading: authLoading, isInitialized: authInitialized } = useAuth();
+  const { currentContext, setContext, isLoading: contextLoading } = useNuvanceContext();
+  const router = useRouter();
+
+  // Local state for the UX flow
+  const [showSplash, setShowSplash] = useState(true);
+  const [selectedScenario, setSelectedScenario] = useState<UserContext | null>(null);
+
+  // Flow State Management
+  // 1. Splash Screen forces wait
+  // 2. Scenario Selection (if not logged in OR if logged in but no context set)
+  // 3. Auth Gate (only if scenario selected but no user)
+  // 4. Dashboard
+
+  // Handle Pending Invitation
+  useEffect(() => {
+    if (user && !authLoading) {
+      const pendingToken = localStorage.getItem('pending_invite_token');
+      if (pendingToken) {
+        localStorage.removeItem('pending_invite_token');
+        router.push(`/join/${pendingToken}`);
+      }
+    }
+  }, [user, authLoading]);
+
+  const handleScenarioSelect = (scenario: UserContext) => {
+    setSelectedScenario(scenario);
+    if (user) {
+      // If already logged in, update context immediately
+      setContext(scenario);
+    }
+  };
+
+  // If loading basic resources
+  // We strictly wait for authInitialized before making any routing/rendering decisions
+  if (!authInitialized || contextLoading) {
+    return (
+      <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#000' }}>
+        <div style={{ color: '#fff', fontSize: '1rem', opacity: 0.5 }}>Yükleniyor...</div>
+      </div>
+    );
+  }
+
+  // 1. Splash Screen
+  if (showSplash) {
+    return <SplashScreen onComplete={() => setShowSplash(false)} />;
+  }
+
+  // 2. Logged In & Ready -> Dashboard
+  if (user && currentContext) {
+    return <Dashboard />;
+  }
+
+  // 3. Logged In but No Context -> Scenario Selection (Skipping Auth Gate)
+  if (user && !currentContext) {
+    return <OnboardingFlow onSelectScenario={(s) => setContext(s)} />;
+  }
+
+  // 4. Not Logged In, No Scenario Selected -> Scenario Selection
+  if (!user && !selectedScenario) {
+    return <OnboardingFlow onSelectScenario={handleScenarioSelect} />;
+  }
+
+  // 5. Not Logged In, Scenario Selected -> Auth Gate
+  if (!user && selectedScenario) {
+    return (
+      <div style={{ animation: 'fadeIn 0.5s ease' }}>
+        <AuthScreen
+          welcomeMessage="Devam etmek için giriş yap"
+          subMessage="Seçimini kaydetmek ve verilerini korumak için"
+          onLoginSuccess={() => setContext(selectedScenario)}
         />
-        <div className={styles.intro}>
-          <h1>To get started, edit the page.tsx file.</h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+        <style jsx>{`
+                @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+             `}</style>
+      </div>
+    );
+  }
+
+  return null;
 }
