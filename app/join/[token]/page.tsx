@@ -18,13 +18,30 @@ export default function JoinGroupPage({ params }: { params: { token: string } })
     const [message, setMessage] = useState('');
     const [fullName, setFullName] = useState('');
     const [role, setRole] = useState('Üye');
-
+    const [groupName, setGroupName] = useState('');
     const token = params.token as string;
 
+    // Phase 1: Proactive Validation on Mount
+    useEffect(() => {
+        const validate = async () => {
+            if (!token) return;
+            setStatus('loading');
+            try {
+                const invite = await groupService.validateInvite(token);
+                setGroupName(invite.group?.name || 'Yeni Aile');
+                setStatus('idle');
+            } catch (err: any) {
+                setStatus('error');
+                setMessage(err.message || "Davet linki geçersiz.");
+            }
+        };
+        validate();
+    }, [token]);
+
+    // Initial Auth Redirect
     useEffect(() => {
         if (authLoading) return;
         if (!user) {
-            // Persist token for post-login redirect
             sessionStorage.setItem('pending_invite_token', token);
             router.push('/login');
         }
@@ -38,7 +55,7 @@ export default function JoinGroupPage({ params }: { params: { token: string } })
         setMessage('Aileye katılınıyor...');
 
         try {
-            await groupService.joinGroupWithToken(token, user.id, fullName, role);
+            await groupService.consumeInvite(token, user.id, fullName, role);
             await refreshUser();
             setContext('family');
             setStatus('success');
@@ -46,7 +63,7 @@ export default function JoinGroupPage({ params }: { params: { token: string } })
             setTimeout(() => router.push('/'), 2000);
         } catch (error: any) {
             setStatus('error');
-            setMessage(error.message || "Davet linki geçersiz veya süresi dolmuş.");
+            setMessage(error.message || "Katılım sırasında bir hata oluştu.");
         }
     };
 
@@ -58,7 +75,9 @@ export default function JoinGroupPage({ params }: { params: { token: string } })
                 {status === 'idle' ? (
                     <>
                         <span style={{ fontSize: '3rem', display: 'block' }}>🏠</span>
-                        <h2 style={{ marginTop: '20px', fontWeight: '800' }}>Nuvance Ailesine Davetlisin!</h2>
+                        <h2 style={{ marginTop: '20px', fontWeight: '800' }}>
+                            {groupName ? `${groupName} Ailesine Davetlisin!` : 'Nuvance Ailesine Davetlisin!'}
+                        </h2>
                         <p style={{ color: '#888', marginTop: '12px', lineHeight: '1.5', marginBottom: '24px' }}>
                             Uygulama yüklüyse doğrudan açabilir veya web üzerinden devam edebilirsin.
                         </p>

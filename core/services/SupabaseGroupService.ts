@@ -56,8 +56,32 @@ export class SupabaseGroupService {
         return data;
     }
 
-    async joinGroupWithToken(token: string, userId: string, fullName: string, role: string) {
-        // 1. Verify token
+    async validateInvite(token: string) {
+        console.log(`[InviteService] Validating token: ${token}`);
+
+        const { data: invite, error } = await supabase
+            .from('group_invites')
+            .select(`
+                *,
+                group:groups(id, name)
+            `)
+            .eq('token', token)
+            .eq('is_used', false)
+            .single();
+
+        if (error || !invite) {
+            console.error(`[InviteService] Validation failed for ${token}:`, error?.message || 'Token not found or used');
+            throw new Error("Geçersiz veya kullanılmış davet linki.");
+        }
+
+        console.log(`[InviteService] Token valid. Group ID: ${invite.group_id}`);
+        return invite;
+    }
+
+    async consumeInvite(token: string, userId: string, fullName: string, role: string) {
+        console.log(`[InviteService] Consuming token: ${token} for User: ${userId}`);
+
+        // 1. Initial Validation (Security context)
         const { data: invite, error: inviteError } = await supabase
             .from('group_invites')
             .select('*')
@@ -65,12 +89,14 @@ export class SupabaseGroupService {
             .eq('is_used', false)
             .single();
 
-        if (inviteError || !invite) throw new Error("Geçersiz veya kullanılmış davet linki.");
+        if (inviteError || !invite) {
+            throw new Error("Davet linki artık geçerli değil.");
+        }
 
-        // 1.5 Security: Check if user already has a group OR is the owner of this group
+        // 2. Profile checks (Idempotency / Ownership)
         const { data: profile, error: profileGetError } = await supabase
             .from('profiles')
-            .select('group_id, role')
+            .select('group_id, id')
             .eq('id', userId)
             .single();
 
@@ -81,10 +107,13 @@ export class SupabaseGroupService {
         }
 
         if (profile.group_id) {
-            throw new Error("Zaten başka bir aileye üyesiniz. Önce mevcut ailenizden ayrılın.");
+            throw new Error("Zaten başka bir aileye üyesiniz.");
         }
 
-        // 2. Update profile
+        // 3. Atomically update Profile and consume Token in a sequence
+        // Note: Real DB transactions would be better, but we follow the atomic UPDATE pattern for the token
+
+        // 3.1 Update User Profile
         const { error: profileError } = await supabase
             .from('profiles')
             .update({
@@ -96,15 +125,30 @@ export class SupabaseGroupService {
 
         if (profileError) throw profileError;
 
-        // 3. Mark token as used
-        const { error: markUsedError } = await supabase
+        // 3.2 Atomic Token Consumption
+        // This ensures if multiple sessions try to consume the same token, only one wins
+        const { data: consumed, error: markUsedError } = await supabase
             .from('group_invites')
             .update({ is_used: true })
-            .eq('id', invite.id);
+            .eq('token', token)
+            .eq('is_used', false)
+            .select()
+            .single();
 
-        if (markUsedError) console.error("Token kullanıldı olarak işaretlenemedi:", markUsedError);
+        if (markUsedError || !consumed) {
+            console.error(`[InviteService] Token consumption race condition or error:`, markUsedError?.message);
+            // Revert profile update if token consumption fails (rudimentary rollback)
+            await supabase.from('profiles').update({ group_id: null }).eq('id', userId);
+            throw new Error("Davet linki başka bir işlem tarafından tüketildi.");
+        }
 
+        console.log(`[InviteService] Successfully joined group: ${invite.group_id}`);
         return invite.group_id;
+    }
+
+    // Deprecated wrapper for backward compatibility if needed, but we should update callers
+    async joinGroupWithToken(token: string, userId: string, fullName: string, role: string) {
+        return this.consumeInvite(token, userId, fullName, role);
     }
 
     async cancelInvite(inviteId: string) {
