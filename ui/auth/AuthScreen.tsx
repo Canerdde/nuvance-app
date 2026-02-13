@@ -36,9 +36,8 @@ export const AuthScreen = ({ welcomeMessage, subMessage, onLoginSuccess }: AuthS
             if (res.error) {
                 setError(res.error.message);
             } else {
-                await refresh();
-
-                // Check if there's a pending invite token
+                // Dependency: AuthProvider's onAuthStateChange will handle state update.
+                // We just need to check if there's a pending invite.
                 const pendingToken = sessionStorage.getItem('pending_invite_token');
                 if (pendingToken) {
                     sessionStorage.removeItem('pending_invite_token');
@@ -49,7 +48,7 @@ export const AuthScreen = ({ welcomeMessage, subMessage, onLoginSuccess }: AuthS
                 if (onLoginSuccess) onLoginSuccess();
             }
         } catch (err: any) {
-            setError(err.message);
+            setError(err.message || "Bir hata oluştu.");
         } finally {
             setLoading(false);
         }

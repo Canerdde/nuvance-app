@@ -52,36 +52,33 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         // 2. Check active session
         const initAuth = async () => {
             try {
-                console.debug("[Auth] Initializing fast session check...");
+                console.debug("[Auth] Starting non-blocking session check...");
                 const basicUser = await authService.getSessionUser();
 
                 if (isMounted) {
-                    console.debug("[Auth] Session result:", basicUser ? `Basic User Found: ${basicUser.id}` : "No session");
+                    // CRITICAL: Committing any found session immediately
                     setUser(basicUser);
-
-                    // CRITICAL: Initialize app as soon as session is known
                     setIsInitialized(true);
                     setLoading(false);
                     clearTimeout(safetyTimeout);
+                    console.debug("[Auth] Initial session check complete. UI Unlocked.");
                 }
 
-                // If user exists, fetch full profile in background
                 if (basicUser && isMounted) {
-                    console.debug("[Auth] Session active, fetching full profile in background...");
-                    const fullUser = await authService.getCurrentUser();
-                    if (isMounted && fullUser) {
-                        console.debug("[Auth] Profile loaded. Group:", fullUser.groupId);
-                        setUser(fullUser);
-                    }
+                    // FIRE-AND-FORGET background load
+                    authService.getCurrentUser().then(fullUser => {
+                        if (isMounted && fullUser) {
+                            console.debug("[Auth] Background profile loaded asynchronously.");
+                            setUser(fullUser);
+                        }
+                    });
                 }
             } catch (err) {
-                console.error("[Auth] Initialization error:", err);
+                console.error("[Auth] Initial Session check exploded:", err);
             } finally {
                 if (isMounted) {
                     setIsInitialized(true);
                     setLoading(false);
-                    clearTimeout(safetyTimeout);
-                    console.debug(`[Auth] Initialization process ended at ${Date.now() - startTime}ms`);
                 }
             }
         };

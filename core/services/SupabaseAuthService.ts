@@ -10,28 +10,17 @@ export class SupabaseAuthService implements IAuthService {
 
         if (error || !data.user) return { user: null, error: error || 'Login failed' };
 
-        const { data: profile, error: profileError } = await supabase
-            .from('profiles')
-            .select('id, full_name, avatar_url, group_id, role, notifications_enabled')
-            .eq('id', data.user.id)
-            .single();
+        if (error || !data.user) return { user: null, error: error || 'Login failed' };
 
-        if (profileError) {
-            console.error("[AuthService] SignIn Profile Error:", profileError);
-        }
-
-        const user = data.user ? {
+        // FIRE-AND-FORGET: Profile details are handled by onAuthStateChange subscription
+        // but we return the basic user immediately to unlock the UI
+        const basicUser: UserProfile = {
             id: data.user.id,
-            email: data.user.email!,
-            fullName: profile?.full_name,
-            avatarUrl: profile?.avatar_url,
-            groupId: profile?.group_id,
-            role: profile?.role,
-            notificationsEnabled: profile?.notifications_enabled
-        } : null;
+            email: data.user.email!
+        };
 
-        console.debug("[AuthService] SignIn success:", user?.id);
-        return { user, error: null };
+        console.debug("[AuthService] SignIn success (session established):", basicUser.id);
+        return { user: basicUser, error: null };
     }
 
     async signUp(email: string, password: string): Promise<{ user: UserProfile | null; error: any }> {
@@ -131,6 +120,14 @@ export class SupabaseAuthService implements IAuthService {
             console.debug(`[AuthService] onAuthStateChange event: ${event}`, session?.user?.id || 'no-user');
 
             if (session?.user) {
+                // 1. IMMEDIATE EMIT: Give the app the session user right away to unlock the UI
+                const basicUser: UserProfile = {
+                    id: session.user.id,
+                    email: session.user.email!
+                };
+                callback(basicUser);
+
+                // 2. BACKGROUND FETCH: Get profile details without blocking
                 try {
                     const { data: profile, error: profileError } = await supabase
                         .from('profiles')
@@ -138,8 +135,13 @@ export class SupabaseAuthService implements IAuthService {
                         .eq('id', session.user.id)
                         .single();
 
-                    if (profileError) console.error("[AuthService] AuthChange Profile Error:", profileError.message);
+                    if (profileError) {
+                        console.error("[AuthService] Background Profile Fetch Error:", profileError.message);
+                        // Even on error, we already called back with basicUser, so the app is unlocked.
+                        return;
+                    }
 
+                    // 3. SECONDARY EMIT: Provide enriched data when available
                     callback({
                         id: session.user.id,
                         email: session.user.email!,
@@ -150,12 +152,7 @@ export class SupabaseAuthService implements IAuthService {
                         notificationsEnabled: profile?.notifications_enabled
                     });
                 } catch (e) {
-                    console.error("[AuthService] AuthChange Unexpected Error:", e);
-                    // Fallback to session user only
-                    callback({
-                        id: session.user.id,
-                        email: session.user.email!
-                    });
+                    console.error("[AuthService] Background AuthChange Exception:", e);
                 }
             } else {
                 callback(null);
