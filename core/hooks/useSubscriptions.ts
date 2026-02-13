@@ -1,38 +1,35 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Subscription } from '../types';
-import { SupabaseSubscriptionService } from '../services/SupabaseSubscriptionService';
 import { useAuth } from '../context/AuthProvider';
-
-const subService = new SupabaseSubscriptionService();
+import { useServices } from '../context/ServiceProvider';
 
 export function useSubscriptions() {
-    const { user } = useAuth();
+    const { user, authMode } = useAuth();
+    const { subscriptionService: subService } = useServices();
     const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
     const [loading, setLoading] = useState(true);
 
     const refresh = useCallback(async () => {
-        if (!user) return;
         setLoading(true);
+        const userId = user?.id || 'guest';
         try {
-            const subs = await subService.getSubscriptions(user.id);
-            setSubscriptions(subs);
+            const subs = await subService.getSubscriptions(userId);
+            setSubscriptions(subs || []);
         } catch (error) {
             console.error("Failed to fetch subscriptions", error);
         } finally {
             setLoading(false);
         }
-    }, [user]);
+    }, [user, subService]);
 
     useEffect(() => {
-        if (user) {
-            refresh();
-        }
-    }, [user, refresh]);
+        refresh();
+    }, [authMode, user, refresh]);
 
     const addSubscription = useCallback(async (sub: Omit<Subscription, 'id' | 'userId'>) => {
-        if (!user) return;
+        const userId = user?.id || 'guest';
         const tempId = crypto.randomUUID();
-        const tempSub = { id: tempId, userId: user.id, ...sub } as Subscription;
+        const tempSub = { id: tempId, userId: userId, ...sub } as Subscription;
 
         try {
             // Optimistic
@@ -40,7 +37,7 @@ export function useSubscriptions() {
 
             const savedSub = await subService.createSubscription({
                 ...sub,
-                userId: user.id
+                userId: userId
             });
 
             // Replace temp with real
@@ -49,7 +46,7 @@ export function useSubscriptions() {
             console.error("Failed to add subscription", error);
             refresh();
         }
-    }, [user, refresh]);
+    }, [user, subService, refresh]);
 
     const updateSubscription = useCallback(async (id: string, updates: Partial<Subscription>) => {
         try {

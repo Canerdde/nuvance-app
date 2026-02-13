@@ -1,7 +1,8 @@
+import { IGoalService } from './IGoalService';
 import { supabase } from '../lib/supabaseClient';
 import { Goal, GoalContribution, GoalExpense, GoalType } from '../types';
 
-export class SupabaseGoalService {
+export class SupabaseGoalService implements IGoalService {
     async getGoals(userId: string): Promise<Goal[]> {
         const { data, error } = await supabase
             .from('goals')

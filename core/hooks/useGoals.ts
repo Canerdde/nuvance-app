@@ -1,42 +1,41 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthProvider';
 import { Goal, GoalContribution, GoalExpense } from '../types';
-import { SupabaseGoalService } from '../services/SupabaseGoalService';
-
-const goalService = new SupabaseGoalService();
+import { useServices } from '../context/ServiceProvider';
 
 export function useGoals() {
-    const { user } = useAuth();
+    const { user, authMode } = useAuth();
+    const { goalService } = useServices();
     const [goals, setGoals] = useState<Goal[]>([]);
     const [loading, setLoading] = useState(true);
 
     const refresh = useCallback(async () => {
-        if (!user) return;
         setLoading(true);
+        const userId = user?.id || 'guest';
         try {
-            const data = await goalService.getGoals(user.id);
-            setGoals(data);
+            const data = await goalService.getGoals(userId);
+            setGoals(data || []);
         } catch (error) {
             console.error("Failed to fetch goals", error);
         } finally {
             setLoading(false);
         }
-    }, [user]);
+    }, [user, goalService]);
 
     useEffect(() => {
-        if (user) refresh();
-    }, [user, refresh]);
+        refresh();
+    }, [authMode, user, refresh]);
 
     const createGoal = useCallback(async (goal: Omit<Goal, 'id' | 'userId' | 'currentAmount' | 'isCompleted' | 'createdAt'>) => {
-        if (!user) return;
+        const userId = user?.id || 'guest';
         const tempId = crypto.randomUUID();
-        const tempGoal = { id: tempId, userId: user.id, currentAmount: 0, isCompleted: false, createdAt: new Date().toISOString(), ...goal } as Goal;
+        const tempGoal = { id: tempId, userId: userId, currentAmount: 0, isCompleted: false, createdAt: new Date().toISOString(), ...goal } as Goal;
 
         try {
             // Optimistic
             setGoals(prev => [tempGoal, ...prev]);
 
-            const newGoal = await goalService.createGoal({ ...goal, userId: user.id });
+            const newGoal = await goalService.createGoal({ ...goal, userId: userId });
 
             // Replace temp with real
             setGoals(prev => prev.map(g => g.id === tempId ? newGoal : g));
@@ -45,7 +44,7 @@ export function useGoals() {
             console.error("Failed to create goal", error);
             refresh();
         }
-    }, [user, refresh]);
+    }, [user, goalService, refresh]);
 
     const updateGoal = useCallback(async (id: string, updates: Partial<Goal>) => {
         try {

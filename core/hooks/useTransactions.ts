@@ -1,24 +1,25 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Transaction } from '../types';
-import { SupabaseTransactionService } from '../services/SupabaseTransactionService';
 import { useNuvanceContext } from '../context/ContextEngine';
 import { useAuth } from '../context/AuthProvider';
-
-// Singleton instance for MVP (In real app, use Dependency Injection or Context)
-const transactionService = new SupabaseTransactionService();
+import { useServices } from '../context/ServiceProvider';
 
 export function useTransactions() {
     const { currentContext } = useNuvanceContext();
-    const { user } = useAuth();
+    const { user, authMode } = useAuth();
+    const { transactionService } = useServices();
+
     const [transactions, setTransactions] = useState<Transaction[]>([]);
     const [balance, setBalance] = useState(0);
     const [loading, setLoading] = useState(true);
 
     const refresh = useCallback(async () => {
-        if (!currentContext || !user) return;
+        if (!currentContext) return;
         setLoading(true);
-        const userId = user.id;
-        const groupId = currentContext === 'family' ? user.groupId : null;
+
+        const userId = user?.id || 'guest';
+        const isCloud = authMode === 'cloud' && !!user;
+        const groupId = (isCloud && currentContext === 'family') ? user.groupId : null;
 
         try {
             const [txs, bal] = await Promise.all([
@@ -35,10 +36,8 @@ export function useTransactions() {
     }, [currentContext, user]);
 
     useEffect(() => {
-        if (user) {
-            refresh();
-        }
-    }, [currentContext, user, refresh]);
+        refresh();
+    }, [currentContext, authMode, user, refresh]);
 
     const calculateBalanceDelta = (amount: number, type: Transaction['type']): number => {
         let delta = 0;
@@ -48,11 +47,14 @@ export function useTransactions() {
     };
 
     const addTransaction = useCallback(async (amount: number, type: Transaction['type'], description: string, categoryId: string = 'general', meta?: any) => {
-        if (!currentContext || !user) return;
-        const groupId = currentContext === 'family' ? user.groupId : null;
+        if (!currentContext) return;
+
+        const userId = user?.id || 'guest';
+        const isCloud = authMode === 'cloud' && !!user;
+        const groupId = (isCloud && currentContext === 'family') ? user.groupId : null;
 
         const newTxData: Omit<Transaction, 'id'> = {
-            userId: user.id,
+            userId: userId,
             groupId: groupId || undefined,
             amount,
             type,

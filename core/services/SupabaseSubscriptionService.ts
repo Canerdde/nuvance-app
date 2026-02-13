@@ -1,7 +1,8 @@
+import { ISubscriptionService } from './ISubscriptionService';
 import { supabase } from '../lib/supabaseClient';
 import { Subscription } from '../types';
 
-export class SupabaseSubscriptionService {
+export class SupabaseSubscriptionService implements ISubscriptionService {
     async getSubscriptions(userId: string): Promise<Subscription[]> {
         const { data, error } = await supabase
             .from('subscriptions')

@@ -128,6 +128,24 @@ export const AuthScreen = ({ welcomeMessage, subMessage, onLoginSuccess }: AuthS
                     >
                         {loading ? 'İşleniyor...' : (isLogin ? 'Giriş Yap' : 'Kayıt Ol')}
                     </button>
+
+                    {!loading && isLogin && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (onLoginSuccess) onLoginSuccess();
+                                router.replace('/');
+                            }}
+                            style={{
+                                width: '100%', padding: '16px', borderRadius: '12px',
+                                background: 'transparent', border: '1px solid rgba(255,255,255,0.1)',
+                                color: 'var(--text-muted)', fontWeight: 'bold', cursor: 'pointer',
+                                transition: 'all 0.2s'
+                            }}
+                        >
+                            Hesapsız Devam Et
+                        </button>
+                    )}
                 </form>
 
                 <div style={{ marginTop: '24px', fontSize: '0.9rem', color: 'var(--text-muted)' }}>

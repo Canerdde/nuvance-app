@@ -16,6 +16,7 @@ interface AuthStateContextType {
     user: UserProfile | null;
     profile: UserProfile | null;
     isInitialized: boolean;
+    authMode: 'guest' | 'cloud';
 }
 
 const AuthStateContext = createContext<AuthStateContextType | undefined>(undefined);
@@ -28,15 +29,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const [user, setUser] = useState<UserProfile | null>(null);
     const [profile, setProfile] = useState<UserProfile | null>(null);
     const [isInitialized, setIsInitialized] = useState(false);
+    const [authMode, setAuthMode] = useState<'guest' | 'cloud'>('guest');
 
     const refresh = useCallback(async () => {
+        if (authMode === 'guest') return;
         // Force a re-fetch of the profile if session exists
         const currentUser = await authService.getCurrentUser();
         if (currentUser) {
             setUser(currentUser);
             setProfile(currentUser);
         }
-    }, []);
+    }, [authMode]);
 
     useEffect(() => {
         let isMounted = true;
@@ -46,36 +49,34 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                 // 1. Get Session (Fastest path to UI)
                 const basicUser = await authService.getSessionUser();
 
-                if (!basicUser) {
-                    if (isMounted) {
+                if (isMounted) {
+                    if (!basicUser) {
+                        setAuthMode('guest');
                         setUser(null);
                         setProfile(null);
-                        setIsInitialized(true);
-                    }
-                    return;
-                }
+                    } else {
+                        setAuthMode('cloud');
+                        setUser(basicUser);
 
-                if (isMounted) {
-                    setUser(basicUser);
-                    // 2. Fail-Safe: Initialize UI as soon as session is known
+                        // Background: Fetch Profile (Does not block UI)
+                        authService.getCurrentUser()
+                            .then(fullProfile => {
+                                if (isMounted && fullProfile) {
+                                    setProfile(fullProfile);
+                                }
+                            })
+                            .catch(err => {
+                                console.error("[Auth] Background Profile Fetch Failed:", err);
+                                if (isMounted) setProfile(null);
+                            });
+                    }
                     setIsInitialized(true);
                 }
-
-                // 3. Background: Fetch Profile (Does not block UI)
-                authService.getCurrentUser()
-                    .then(fullProfile => {
-                        if (isMounted && fullProfile) {
-                            setProfile(fullProfile);
-                        }
-                    })
-                    .catch(err => {
-                        console.error("[Auth] Background Profile Fetch Failed:", err);
-                        if (isMounted) setProfile(null);
-                    });
 
             } catch (err) {
                 console.error("[Auth] Initialization error:", err);
                 if (isMounted) {
+                    setAuthMode('guest');
                     setUser(null);
                     setProfile(null);
                     setIsInitialized(true);
@@ -90,6 +91,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             if (isMounted) {
                 // When auth state changes, update user immediately
                 setUser(u);
+                setAuthMode(u ? 'cloud' : 'guest');
                 setIsInitialized(true);
 
                 if (!u) {
@@ -121,24 +123,34 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }, [isInitialized]);
 
     const signIn = useCallback(async (email: string, pass: string) => {
-        return authService.signIn(email, pass);
+        const res = await authService.signIn(email, pass);
+        if (res.user) {
+            setAuthMode('cloud');
+        }
+        return res;
     }, []);
 
     const signUp = useCallback(async (email: string, pass: string) => {
-        return authService.signUp(email, pass);
+        const res = await authService.signUp(email, pass);
+        if (res.user) {
+            setAuthMode('cloud');
+        }
+        return res;
     }, []);
 
     const signOut = useCallback(async () => {
-        return authService.signOut();
+        await authService.signOut();
+        setAuthMode('guest');
     }, []);
 
     const updateProfile = useCallback(async (updates: Partial<UserProfile>) => {
+        if (authMode === 'guest') return;
         await authService.updateProfile(updates);
         // Background refresh only
         authService.getCurrentUser().then(p => p && setProfile(p));
-    }, []);
+    }, [authMode]);
 
-    const stateValue = useMemo(() => ({ user, profile, isInitialized }), [user, profile, isInitialized]);
+    const stateValue = useMemo(() => ({ user, profile, isInitialized, authMode }), [user, profile, isInitialized, authMode]);
     const actionsValue = useMemo(() => ({ signIn, signUp, signOut, refresh, updateProfile }), [signIn, signUp, signOut, refresh, updateProfile]);
 
     return (

@@ -12,6 +12,7 @@ export const metadata: Metadata = {
 };
 
 import { AuthProvider } from "@/core/context/AuthProvider";
+import { ServiceProvider } from "@/core/context/ServiceProvider";
 
 export default function RootLayout({
   children,
@@ -22,9 +23,11 @@ export default function RootLayout({
     <html lang="tr">
       <body className={inter.className}>
         <AuthProvider>
-          <ContextEngineProvider>
-            {children}
-          </ContextEngineProvider>
+          <ServiceProvider>
+            <ContextEngineProvider>
+              {children}
+            </ContextEngineProvider>
+          </ServiceProvider>
         </AuthProvider>
       </body>
     </html>

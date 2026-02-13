@@ -11,7 +11,7 @@ import { SplashScreen } from '@/ui/onboarding/SplashScreen';
 import { UserContext } from '@/core/types';
 
 export default function Home() {
-  const { user, isInitialized: authInitialized } = useAuth();
+  const { user, authMode, isInitialized: authInitialized } = useAuth();
   const { currentContext, setContext, isLoading: contextLoading } = useNuvanceContext();
   const router = useRouter();
 
@@ -22,7 +22,7 @@ export default function Home() {
   // Flow State Management
   // 1. Splash Screen forces wait
   // 2. Scenario Selection (if not logged in OR if logged in but no context set)
-  // 3. Auth Gate (only if scenario selected but no user)
+  // 3. Auth Gate (only if cloud-required scenario selected but no user)
   // 4. Dashboard
 
   // Handle Pending Invitation
@@ -38,8 +38,8 @@ export default function Home() {
 
   const handleScenarioSelect = (scenario: UserContext) => {
     setSelectedScenario(scenario);
-    if (user) {
-      // If already logged in, update context immediately
+    if (user || authMode === 'guest') {
+      // If already logged in OR in guest mode, update context immediately
       setContext(scenario);
     }
   };
@@ -59,36 +59,26 @@ export default function Home() {
     return <SplashScreen onComplete={() => setShowSplash(false)} />;
   }
 
-  // 2. Logged In & Ready -> Dashboard
-  if (user && currentContext) {
+  // 2. Dashboard Path (User + Context OR Guest + Context)
+  if (currentContext) {
+    // SECURITY GUARD: Family mode REQUIRES Cloud / User
+    if (currentContext === 'family' && !user) {
+      return (
+        <div style={{ animation: 'fadeIn 0.5s ease' }}>
+          <AuthScreen
+            welcomeMessage="Aile moduna geçmek için giriş yap"
+            subMessage="Paylaşımlı bütçe ve senkronizasyon için hesap gereklidir."
+            onLoginSuccess={() => setContext('family')}
+          />
+          <style jsx>{`
+                      @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+                   `}</style>
+        </div>
+      );
+    }
     return <Dashboard />;
   }
 
-  // 3. Logged In but No Context -> Scenario Selection (Skipping Auth Gate)
-  if (user && !currentContext) {
-    return <OnboardingFlow onSelectScenario={(s) => setContext(s)} />;
-  }
-
-  // 4. Not Logged In, No Scenario Selected -> Scenario Selection
-  if (!user && !selectedScenario) {
-    return <OnboardingFlow onSelectScenario={handleScenarioSelect} />;
-  }
-
-  // 5. Not Logged In, Scenario Selected -> Auth Gate
-  if (!user && selectedScenario) {
-    return (
-      <div style={{ animation: 'fadeIn 0.5s ease' }}>
-        <AuthScreen
-          welcomeMessage="Devam etmek için giriş yap"
-          subMessage="Seçimini kaydetmek ve verilerini korumak için"
-          onLoginSuccess={() => setContext(selectedScenario)}
-        />
-        <style jsx>{`
-                @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-             `}</style>
-      </div>
-    );
-  }
-
-  return null;
+  // 3. Choice Path: Scenario Selection
+  return <OnboardingFlow onSelectScenario={handleScenarioSelect} />;
 }
