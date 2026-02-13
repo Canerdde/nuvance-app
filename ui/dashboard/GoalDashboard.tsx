@@ -17,15 +17,6 @@ export const GoalDashboard = () => {
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [selectedGoal, setSelectedGoal] = useState<Goal | null>(null);
 
-    // --- UX: Auto-Onboarding ---
-    React.useEffect(() => {
-        if (!loading && goals.length === 0 && !isAddModalOpen) {
-            setIsAddModalOpen(true);
-        }
-    }, [loading, goals.length]);
-
-    if (!config) return null;
-
     const formatMoney = (amount: number) => {
         return new Intl.NumberFormat('tr-TR', {
             style: 'currency',
@@ -35,6 +26,14 @@ export const GoalDashboard = () => {
         }).format(amount);
     };
 
+    const getMotivationMessage = (progress: number) => {
+        if (progress === 0) return "Başlamak en zoruydu. İlk adımı attın! 🚀";
+        if (progress < 25) return "Küçük adımlar, büyük hedefler! Birikmeye başladı. 🌱";
+        if (progress < 50) return "İstikrarlı gidiyorsun. Plan tıkır tıkır işliyor. 💪";
+        if (progress < 75) return "Yarısını geçtin! Hedef artık çok daha yakın. 🎯";
+        if (progress < 100) return "Son düzlükteyiz! Neredeyse oradasın. 🏁";
+        return "Tebrikler! Hedefe ulaştın. 🎉";
+    };
     // --- WOW Feature: Financial Analysis ---
     // Calculate monthly saving capacity (Last 30 days for better stability)
     const savingCapacity = useMemo(() => {
@@ -66,15 +65,6 @@ export const GoalDashboard = () => {
         });
     }, [activeGoals]);
 
-    const getMotivationMessage = (progress: number) => {
-        if (progress === 0) return "Başlamak en zoruydu. İlk adımı attın! 🚀";
-        if (progress < 25) return "Küçük adımlar, büyük hedefler! Birikmeye başladı. 🌱";
-        if (progress < 50) return "İstikrarlı gidiyorsun. Plan tıkır tıkır işliyor. 💪";
-        if (progress < 75) return "Yarısını geçtin! Hedef artık çok daha yakın. 🎯";
-        if (progress < 100) return "Son düzlükteyiz! Neredeyse oradasın. 🏁";
-        return "Tebrikler! Hedefe ulaştın. 🎉";
-    };
-
     const getHealthStatus = useMemo(() => {
         return (goal: Goal) => {
             if (goal.monthlyPlan && savingCapacity < goal.monthlyPlan) return { label: 'Riskte', color: '#f87171' };
@@ -85,6 +75,15 @@ export const GoalDashboard = () => {
             return { label: 'Yolunda', color: '#4ade80' };
         };
     }, [savingCapacity]);
+
+    // --- UX: Auto-Onboarding ---
+    React.useEffect(() => {
+        if (!loading && goals.length === 0 && !isAddModalOpen) {
+            setIsAddModalOpen(true);
+        }
+    }, [loading, goals.length, isAddModalOpen]);
+
+    if (!config) return null;
 
     return (
         <div style={{ padding: '20px', paddingBottom: '100px', maxWidth: '600px', margin: '0 auto' }}>

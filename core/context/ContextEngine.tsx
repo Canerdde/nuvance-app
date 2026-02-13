@@ -41,6 +41,15 @@ export function ContextEngineProvider({ children }: { children: ReactNode }) {
         }
     }, [profile, authInitialized, currentContext]);
 
+    // Apply theme on initial load if context exists
+    useEffect(() => {
+        if (authInitialized && currentContext) {
+            const theme = CONTEXT_CONFIGS[currentContext].theme;
+            document.documentElement.style.setProperty('--primary-color', theme.primaryColor);
+            document.documentElement.style.setProperty('--secondary-color', theme.accentColor);
+        }
+    }, [currentContext, authInitialized]);
+
     // ABSOLUTE GUARD: Do not render anything until initialized
     if (!authInitialized) {
         return (
@@ -65,15 +74,6 @@ export function ContextEngineProvider({ children }: { children: ReactNode }) {
             document.documentElement.style.removeProperty('--secondary-color');
         }
     };
-
-    // Apply theme on initial load if context exists
-    useEffect(() => {
-        if (!isLoading && currentContext) {
-            const theme = CONTEXT_CONFIGS[currentContext].theme;
-            document.documentElement.style.setProperty('--primary-color', theme.primaryColor);
-            document.documentElement.style.setProperty('--secondary-color', theme.accentColor);
-        }
-    }, [currentContext, isLoading]);
 
     const value = {
         currentContext,
