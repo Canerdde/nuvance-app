@@ -10,7 +10,7 @@ const groupService = new SupabaseGroupService();
 
 export default function JoinClientPage({ token }: { token: string }) {
     const router = useRouter();
-    const { user, loading: authLoading, refresh: refreshUser } = useAuth();
+    const { user, isInitialized, refresh: refreshUser } = useAuth();
     const { setContext } = useNuvanceContext();
     const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
     const [message, setMessage] = useState('');
@@ -37,12 +37,12 @@ export default function JoinClientPage({ token }: { token: string }) {
 
     // Initial Auth Redirect
     useEffect(() => {
-        if (authLoading) return;
+        if (!isInitialized) return;
         if (!user) {
             sessionStorage.setItem('pending_invite_token', token);
             router.push('/login');
         }
-    }, [user, authLoading, token, router]);
+    }, [user, isInitialized, token, router]);
 
     const handleJoin = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -64,7 +64,7 @@ export default function JoinClientPage({ token }: { token: string }) {
         }
     };
 
-    if (authLoading || !user) return null;
+    if (!isInitialized || !user) return null;
 
     return (
         <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>

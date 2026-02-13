@@ -11,7 +11,7 @@ import { SplashScreen } from '@/ui/onboarding/SplashScreen';
 import { UserContext } from '@/core/types';
 
 export default function Home() {
-  const { user, loading: authLoading, isInitialized: authInitialized } = useAuth();
+  const { user, isInitialized: authInitialized } = useAuth();
   const { currentContext, setContext, isLoading: contextLoading } = useNuvanceContext();
   const router = useRouter();
 
@@ -27,14 +27,14 @@ export default function Home() {
 
   // Handle Pending Invitation
   useEffect(() => {
-    if (user && !authLoading) {
+    if (user && authInitialized) {
       const pendingToken = localStorage.getItem('pending_invite_token');
       if (pendingToken) {
         localStorage.removeItem('pending_invite_token');
         router.push(`/join/${pendingToken}`);
       }
     }
-  }, [user, authLoading]);
+  }, [user, authInitialized]);
 
   const handleScenarioSelect = (scenario: UserContext) => {
     setSelectedScenario(scenario);

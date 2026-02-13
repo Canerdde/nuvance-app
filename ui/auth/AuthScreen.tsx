@@ -34,17 +34,11 @@ export const AuthScreen = ({ welcomeMessage, subMessage, onLoginSuccess }: AuthS
                 : await signUp(email, password);
 
             if (res.error) {
-                setError(res.error.message);
+                setError(res.error.message || "Bir hata oluştu.");
             } else {
-                // Dependency: AuthProvider's onAuthStateChange will handle state update.
-                // We just need to check if there's a pending invite.
-                const pendingToken = sessionStorage.getItem('pending_invite_token');
-                if (pendingToken) {
-                    sessionStorage.removeItem('pending_invite_token');
-                    router.push(`/join/${pendingToken}`);
-                    return;
-                }
-
+                // Success path: 
+                // onAuthStateChange in AuthProvider will trigger global navigation
+                // following the user/profile state update.
                 if (onLoginSuccess) onLoginSuccess();
             }
         } catch (err: any) {

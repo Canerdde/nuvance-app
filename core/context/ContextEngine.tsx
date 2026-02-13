@@ -15,7 +15,7 @@ interface ContextEngineState {
 const ContextEngineContext = createContext<ContextEngineState | undefined>(undefined);
 
 export function ContextEngineProvider({ children }: { children: ReactNode }) {
-    const { user, loading: authLoading, isInitialized: authInitialized } = useAuth();
+    const { profile, isInitialized: authInitialized } = useAuth();
     const [currentContext, setCurrentContext] = useState<UserContext | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const hasAutoSwitched = useRef(false);
@@ -31,22 +31,24 @@ export function ContextEngineProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         // 2. Intelligent Auto-Switching
-        // Only trigger if auth is initialized, we have a user, and we haven't auto-switched yet this session
+        // Only trigger if auth is initialized, we have a profile, and we haven't auto-switched yet this session
         if (authInitialized && !hasAutoSwitched.current) {
-            console.debug("[ContextEngine] Auth initialized. Checking for auto-switch. User Group:", user?.groupId);
-            if (user?.groupId && !currentContext) {
-                console.debug("[ContextEngine] Auto-switching to family context (user has group)");
+            // We only switch if we have a profile with a groupId
+            if (profile?.groupId && !currentContext) {
                 setContext('family');
-            } else if (!user) {
-                console.debug("[ContextEngine] User logged out, clearing context.");
-                setCurrentContext(null);
-                localStorage.removeItem('nuvance_context');
             }
             hasAutoSwitched.current = true;
         }
-    }, [user, authInitialized, currentContext]);
+    }, [profile, authInitialized, currentContext]);
 
-    const isEngineLoading = isLoading || !authInitialized;
+    // ABSOLUTE GUARD: Do not render anything until initialized
+    if (!authInitialized) {
+        return (
+            <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#000' }}>
+                <div style={{ color: '#fff', fontSize: '1rem', opacity: 0.5 }}>Yükleniyor...</div>
+            </div>
+        );
+    }
 
     const setContext = (context: UserContext | null) => {
         console.debug("[ContextEngine] Setting context to:", context);
@@ -77,7 +79,7 @@ export function ContextEngineProvider({ children }: { children: ReactNode }) {
         currentContext,
         config: currentContext ? CONTEXT_CONFIGS[currentContext] : null,
         setContext,
-        isLoading: isEngineLoading
+        isLoading: false // Initialization is now handled by the absolute guard above
     };
 
     return (

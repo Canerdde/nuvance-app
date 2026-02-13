@@ -110,6 +110,7 @@ export const FamilyDashboard = () => {
         try {
             await groupService.createGroup(familyName, user.id, adminName);
             await refreshUser();
+            setContext('family');
         } catch (error: any) {
             console.error("Grup oluşturma hatası:", error);
             setToast({ msg: "Grup oluşturulamadı: " + error.message, type: 'error' });
