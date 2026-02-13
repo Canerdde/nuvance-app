@@ -33,11 +33,12 @@ export function ContextEngineProvider({ children }: { children: ReactNode }) {
         // 2. Intelligent Auto-Switching
         // Only trigger if auth is initialized, we have a user, and we haven't auto-switched yet this session
         if (authInitialized && !hasAutoSwitched.current) {
+            console.debug("[ContextEngine] Auth initialized. Checking for auto-switch. User Group:", user?.groupId);
             if (user?.groupId && !currentContext) {
-                // If they are in a group but no context is selected (e.g. first login), default to family
+                console.debug("[ContextEngine] Auto-switching to family context (user has group)");
                 setContext('family');
             } else if (!user) {
-                // If logged out, clear context
+                console.debug("[ContextEngine] User logged out, clearing context.");
                 setCurrentContext(null);
                 localStorage.removeItem('nuvance_context');
             }
@@ -48,6 +49,7 @@ export function ContextEngineProvider({ children }: { children: ReactNode }) {
     const isEngineLoading = isLoading || !authInitialized;
 
     const setContext = (context: UserContext | null) => {
+        console.debug("[ContextEngine] Setting context to:", context);
         setCurrentContext(context);
         if (context) {
             localStorage.setItem('nuvance_context', context);

@@ -8,26 +8,30 @@ export class SupabaseAuthService implements IAuthService {
             password
         });
 
-        if (error) return { user: null, error };
+        if (error || !data.user) return { user: null, error: error || 'Login failed' };
 
-        const { data: profile } = await supabase
+        const { data: profile, error: profileError } = await supabase
             .from('profiles')
             .select('id, full_name, avatar_url, group_id, role, notifications_enabled')
             .eq('id', data.user.id)
             .single();
 
-        return {
-            user: data.user ? {
-                id: data.user.id,
-                email: data.user.email!,
-                fullName: profile?.full_name,
-                avatarUrl: profile?.avatar_url,
-                groupId: profile?.group_id,
-                role: profile?.role,
-                notificationsEnabled: profile?.notifications_enabled
-            } : null,
-            error: null
-        };
+        if (profileError) {
+            console.error("[AuthService] SignIn Profile Error:", profileError);
+        }
+
+        const user = data.user ? {
+            id: data.user.id,
+            email: data.user.email!,
+            fullName: profile?.full_name,
+            avatarUrl: profile?.avatar_url,
+            groupId: profile?.group_id,
+            role: profile?.role,
+            notificationsEnabled: profile?.notifications_enabled
+        } : null;
+
+        console.debug("[AuthService] SignIn success:", user?.id);
+        return { user, error: null };
     }
 
     async signUp(email: string, password: string): Promise<{ user: UserProfile | null; error: any }> {
@@ -52,68 +56,107 @@ export class SupabaseAuthService implements IAuthService {
         await supabase.auth.signOut();
     }
 
-    async getCurrentUser(): Promise<UserProfile | null> {
+    async getSessionUser(): Promise<UserProfile | null> {
+        console.debug("[AuthService] Performing fast session check...");
         const { data: { session } } = await supabase.auth.getSession();
         if (!session?.user) return null;
-
-        let { data: profile, error } = await supabase
-            .from('profiles')
-            .select('id, full_name, avatar_url, group_id, role, notifications_enabled')
-            .eq('id', session.user.id)
-            .single();
-
-        // If profile doesn't exist (406 or PGRST116), try to create it
-        const isNotFoundError = error && (error.code === 'PGRST116' || (error as any).status === 406 || error.message?.includes('JSON object'));
-
-        if (isNotFoundError) {
-            const { data: newProfile, error: insertError } = await supabase
-                .from('profiles')
-                .insert({ id: session.user.id })
-                .select('id, full_name, avatar_url, group_id, role, notifications_enabled')
-                .single();
-
-            if (!insertError) {
-                profile = newProfile;
-            } else {
-                console.error("Profile auto-creation error:", insertError);
-            }
-        } else if (error) {
-            console.error("Profile fetch error in getCurrentUser:", error);
-        }
-
         return {
             id: session.user.id,
-            email: session.user.email!,
-            fullName: profile?.full_name,
-            avatarUrl: profile?.avatar_url,
-            groupId: profile?.group_id,
-            role: profile?.role
+            email: session.user.email!
         };
     }
 
-    onAuthStateChange(callback: (user: UserProfile | null) => void): () => void {
-        const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-            if (session?.user) {
-                // Fetch profile to get full details including groupId
-                const { data: profile, error: profileError } = await supabase
+    async getCurrentUser(): Promise<UserProfile | null> {
+        console.debug("[AuthService] Getting current session...");
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+
+        if (sessionError) {
+            console.error("[AuthService] GetSession Error:", sessionError);
+            return null;
+        }
+
+        if (!session?.user) {
+            console.debug("[AuthService] No active session found.");
+            return null;
+        }
+
+        console.debug("[AuthService] Session found for:", session.user.id, "Fetching profile...");
+
+        try {
+            let { data: profile, error } = await supabase
+                .from('profiles')
+                .select('id, full_name, avatar_url, group_id, role, notifications_enabled')
+                .eq('id', session.user.id)
+                .single();
+
+            // Profile logic with error handling - return basic user even if profile fails
+            const isNotFoundError = error && (error.code === 'PGRST116' || (error as any).status === 406 || error.message?.includes('JSON object'));
+
+            if (isNotFoundError) {
+                console.debug("[AuthService] Profile not found, creating default...");
+                const { data: newProfile, error: insertError } = await supabase
                     .from('profiles')
+                    .insert({ id: session.user.id })
                     .select('id, full_name, avatar_url, group_id, role, notifications_enabled')
-                    .eq('id', session.user.id)
                     .single();
 
-                if (profileError) {
-                    console.error("Profile fetch error in onAuthStateChange:", profileError);
-                }
+                if (!insertError) profile = newProfile;
+                else console.error("[AuthService] Profile creation failed:", insertError);
+            } else if (error) {
+                console.error("[AuthService] Profile fetch error:", error.message);
+            }
 
-                callback({
-                    id: session.user.id,
-                    email: session.user.email!,
-                    fullName: profile?.full_name,
-                    avatarUrl: profile?.avatar_url,
-                    groupId: profile?.group_id,
-                    role: profile?.role,
-                    notificationsEnabled: profile?.notifications_enabled
-                });
+            const user = {
+                id: session.user.id,
+                email: session.user.email!,
+                fullName: profile?.full_name,
+                avatarUrl: profile?.avatar_url,
+                groupId: profile?.group_id,
+                role: profile?.role
+            };
+            console.debug("[AuthService] Current user resolved:", user.id);
+            return user;
+        } catch (e) {
+            console.error("[AuthService] Unexpected error in getCurrentUser profile fetch:", e);
+            // Non-blocking fallback: Return user from session even if DB check explodes
+            return {
+                id: session.user.id,
+                email: session.user.email!
+            };
+        }
+    }
+
+    onAuthStateChange(callback: (user: UserProfile | null) => void): () => void {
+        const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+            console.debug(`[AuthService] onAuthStateChange event: ${event}`, session?.user?.id || 'no-user');
+
+            if (session?.user) {
+                try {
+                    const { data: profile, error: profileError } = await supabase
+                        .from('profiles')
+                        .select('id, full_name, avatar_url, group_id, role, notifications_enabled')
+                        .eq('id', session.user.id)
+                        .single();
+
+                    if (profileError) console.error("[AuthService] AuthChange Profile Error:", profileError.message);
+
+                    callback({
+                        id: session.user.id,
+                        email: session.user.email!,
+                        fullName: profile?.full_name,
+                        avatarUrl: profile?.avatar_url,
+                        groupId: profile?.group_id,
+                        role: profile?.role,
+                        notificationsEnabled: profile?.notifications_enabled
+                    });
+                } catch (e) {
+                    console.error("[AuthService] AuthChange Unexpected Error:", e);
+                    // Fallback to session user only
+                    callback({
+                        id: session.user.id,
+                        email: session.user.email!
+                    });
+                }
             } else {
                 callback(null);
             }

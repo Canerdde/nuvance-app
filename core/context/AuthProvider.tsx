@@ -37,22 +37,69 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }, []);
 
     useEffect(() => {
-        // Check active session
+        let isMounted = true;
+        const startTime = Date.now();
+
+        // 1. Safety Timeout (3 seconds)
+        const safetyTimeout = setTimeout(() => {
+            if (isMounted && !isInitialized) {
+                console.error(`[Auth] ⚠️ Initial loading timed out after ${Date.now() - startTime}ms. Forcing initialization.`);
+                setIsInitialized(true);
+                setLoading(false);
+            }
+        }, 3000);
+
+        // 2. Check active session
         const initAuth = async () => {
-            const currentUser = await authService.getCurrentUser();
-            setUser(currentUser);
-            setLoading(false);
-            setIsInitialized(true);
+            try {
+                console.debug("[Auth] Initializing fast session check...");
+                const basicUser = await authService.getSessionUser();
+
+                if (isMounted) {
+                    console.debug("[Auth] Session result:", basicUser ? `Basic User Found: ${basicUser.id}` : "No session");
+                    setUser(basicUser);
+
+                    // CRITICAL: Initialize app as soon as session is known
+                    setIsInitialized(true);
+                    setLoading(false);
+                    clearTimeout(safetyTimeout);
+                }
+
+                // If user exists, fetch full profile in background
+                if (basicUser && isMounted) {
+                    console.debug("[Auth] Session active, fetching full profile in background...");
+                    const fullUser = await authService.getCurrentUser();
+                    if (isMounted && fullUser) {
+                        console.debug("[Auth] Profile loaded. Group:", fullUser.groupId);
+                        setUser(fullUser);
+                    }
+                }
+            } catch (err) {
+                console.error("[Auth] Initialization error:", err);
+            } finally {
+                if (isMounted) {
+                    setIsInitialized(true);
+                    setLoading(false);
+                    clearTimeout(safetyTimeout);
+                    console.debug(`[Auth] Initialization process ended at ${Date.now() - startTime}ms`);
+                }
+            }
         };
         initAuth();
 
-        // Subscribe to changes
+        // 3. Subscribe to changes
         const unsubscribe = authService.onAuthStateChange((u) => {
-            setUser(u);
-            setLoading(false);
+            if (isMounted) {
+                console.debug("[Auth] Auth state change detected:", u ? `User: ${u.id}, Group: ${u.groupId || 'none'}` : "Logged out");
+                setUser(u);
+                setLoading(false);
+                setIsInitialized(true); // Ensure it's true if auth state changes mid-flight
+            }
         });
 
         return () => {
+            isMounted = false;
+            clearTimeout(safetyTimeout);
             unsubscribe();
         };
     }, []);
