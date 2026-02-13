@@ -35,11 +35,16 @@ export const AuthScreen = ({ welcomeMessage, subMessage, onLoginSuccess }: AuthS
 
             if (res.error) {
                 setError(res.error.message || "Bir hata oluştu.");
-            } else {
-                // Success path: 
-                // onAuthStateChange in AuthProvider will trigger global navigation
-                // following the user/profile state update.
-                if (onLoginSuccess) onLoginSuccess();
+            } else if (res.data?.session) {
+                // SUCCESS PATH: Immediate deterministic navigation
+                // We don't wait for profile or onAuthStateChange event
+                console.debug("[AuthScreen] Login successful, navigating immediately.");
+
+                if (onLoginSuccess) {
+                    onLoginSuccess();
+                }
+
+                router.replace('/');
             }
         } catch (err: any) {
             setError(err.message || "Bir hata oluştu.");

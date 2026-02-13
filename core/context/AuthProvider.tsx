@@ -134,8 +134,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     const updateProfile = useCallback(async (updates: Partial<UserProfile>) => {
         await authService.updateProfile(updates);
-        await refresh();
-    }, [refresh]);
+        // Background refresh only
+        authService.getCurrentUser().then(p => p && setProfile(p));
+    }, []);
 
     const stateValue = useMemo(() => ({ user, profile, isInitialized }), [user, profile, isInitialized]);
     const actionsValue = useMemo(() => ({ signIn, signUp, signOut, refresh, updateProfile }), [signIn, signUp, signOut, refresh, updateProfile]);
