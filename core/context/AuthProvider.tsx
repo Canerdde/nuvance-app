@@ -43,7 +43,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
         const initAuth = async () => {
             try {
-                // 1. Get Session
+                // 1. Get Session (Fastest path to UI)
                 const basicUser = await authService.getSessionUser();
 
                 if (!basicUser) {
@@ -55,22 +55,26 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
                     return;
                 }
 
-                if (isMounted) setUser(basicUser);
-
-                // 2. Await Profile
-                try {
-                    const fullProfile = await authService.getCurrentUser();
-                    if (isMounted) setProfile(fullProfile);
-                } catch (profileError) {
-                    console.error("[Auth] Deterministic Profile Fetch Failed:", profileError);
-                    if (isMounted) setProfile(null);
+                if (isMounted) {
+                    setUser(basicUser);
+                    // 2. Fail-Safe: Initialize UI as soon as session is known
+                    setIsInitialized(true);
                 }
 
-                // 3. Mark Initialized
-                if (isMounted) setIsInitialized(true);
+                // 3. Background: Fetch Profile (Does not block UI)
+                authService.getCurrentUser()
+                    .then(fullProfile => {
+                        if (isMounted && fullProfile) {
+                            setProfile(fullProfile);
+                        }
+                    })
+                    .catch(err => {
+                        console.error("[Auth] Background Profile Fetch Failed:", err);
+                        if (isMounted) setProfile(null);
+                    });
 
             } catch (err) {
-                console.error("[Auth] Deterministic Initialization exploded:", err);
+                console.error("[Auth] Initialization error:", err);
                 if (isMounted) {
                     setUser(null);
                     setProfile(null);
@@ -84,17 +88,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         // Subscribe to changes
         const unsubscribe = authService.onAuthStateChange((u) => {
             if (isMounted) {
-                // When auth state changes, we might get basic or full info
-                // If it's a logout (u === null), clear everything
+                // When auth state changes, update user immediately
+                setUser(u);
+                setIsInitialized(true);
+
                 if (!u) {
-                    setUser(null);
                     setProfile(null);
-                    setIsInitialized(true);
                 } else {
-                    // It's a login or profile update
-                    setUser(u);
-                    setProfile(u);
-                    setIsInitialized(true);
+                    // Refresh profile in background if we just got a user
+                    authService.getCurrentUser()
+                        .then(p => isMounted && setProfile(p))
+                        .catch(() => isMounted && setProfile(null));
                 }
             }
         });
@@ -104,6 +108,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             unsubscribe();
         };
     }, []);
+
+    // 4. HARD GUARANTEE: Never stay in loading state longer than 2 seconds
+    useEffect(() => {
+        if (!isInitialized) {
+            const fallback = setTimeout(() => {
+                console.warn("[Auth] Initialization safety timeout reached. Forcing isInitialized(true).");
+                setIsInitialized(true);
+            }, 2000);
+            return () => clearTimeout(fallback);
+        }
+    }, [isInitialized]);
 
     const signIn = useCallback(async (email: string, pass: string) => {
         return authService.signIn(email, pass);

@@ -31,12 +31,9 @@ export function ContextEngineProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         // 2. Intelligent Auto-Switching
-        // Only trigger if auth is initialized, we have a profile, and we haven't auto-switched yet this session
-        if (authInitialized && !hasAutoSwitched.current) {
-            // We only switch if we have a profile with a groupId
-            if (profile?.groupId && !currentContext) {
-                setContext('family');
-            }
+        // Only trigger if auth is initialized, we have a profile with a groupId, and we haven't auto-switched yet
+        if (authInitialized && profile?.groupId && !currentContext && !hasAutoSwitched.current) {
+            setContext('family');
             hasAutoSwitched.current = true;
         }
     }, [profile, authInitialized, currentContext]);
